@@ -36,36 +36,11 @@ export interface NewsletterSectionProps {
   subtitle?: string;
 }
 
-// Props des composants produits
-export interface ProductCardProps {
-  product: Product;
-  onAddToCart?: (product: Product, size: string) => void;
-}
 
-export interface ProductGridProps {
-  products: Product[];
-  loading?: boolean;
-}
 
-export interface ProductFiltersProps {
-  leagues: string[];
-  teams: string[];
-  onFilterChange: (filters: any) => void;
-}
 
-// Props des composants panier
-export interface CartItemProps {
-  item: CartItem;
-  onUpdateQuantity: (id: string, quantity: number) => void;
-  onRemove: (id: string) => void;
-}
 
-export interface CartSummaryProps {
-  subtotal: number;
-  shipping: number;
-  total: number;
-  onCheckout: () => void;
-}
+
 
 // Props des composants admin
 export interface StatsCardsProps {

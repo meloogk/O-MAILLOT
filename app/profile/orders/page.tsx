@@ -1,6 +1,9 @@
-"use client";
+'use client';
 
-import { useState } from "react";
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { getAuth, onAuthStateChanged } from 'firebase/auth';
+import { toast } from 'sonner';
 import {
   Table,
   TableBody,
@@ -8,40 +11,100 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Search } from "lucide-react";
+} from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Search } from 'lucide-react';
 
-// Données de démonstration
-const orders = [
-  {
-    id: "ORD-2024-001",
-    date: "2024-03-01",
-    total: 89.99,
-    status: "Livré",
-    items: [
-      { name: "Maillot PSG Domicile", size: "L", quantity: 1 }
-    ]
-  },
-  {
-    id: "ORD-2024-002",
-    date: "2024-02-28",
-    total: 159.98,
-    status: "En cours",
-    items: [
-      { name: "Maillot Real Madrid Extérieur", size: "M", quantity: 2 }
-    ]
-  }
-];
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ;
+
+interface Order {
+  id: string;
+  date: string;
+  total: number;
+  currency: 'XOF' | 'EUR' | 'USD';
+  status: string;
+  items: { name: string; size: string; quantity: number }[];
+}
 
 export default function OrdersPage() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [userCurrency, setUserCurrency] = useState<'XOF' | 'EUR' | 'USD'>('EUR');
+  const router = useRouter();
+  const auth = getAuth();
 
-  const filteredOrders = orders.filter(order =>
-    order.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    order.items.some(item => item.name.toLowerCase().includes(searchQuery.toLowerCase()))
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!firebaseUser) {
+        toast.error('Vous devez être connecté');
+        router.push('/auth/login');
+        return;
+      }
+
+      try {
+        const idToken = await firebaseUser.getIdToken();
+        console.log('Appel à /api/commandes:', idToken.substring(0, 10) + '...');
+        const res = await fetch(`${BACKEND_URL}/api/get_commandes`, {
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+        });
+
+        if (!res.ok) {
+          const errorData = await res.json();
+          throw new Error(errorData.message || 'Échec de la récupération des commandes');
+        }
+
+        const ordersData = await res.json();
+        console.log('Commandes reçues:', ordersData);
+        setOrders(ordersData);
+
+        // Récupérer la devise préférée de l'utilisateur depuis /infos_utilisateur
+        const userRes = await fetch(`${BACKEND_URL}/api/infos_utilisateur`, {
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+        });
+
+        if (userRes.ok) {
+          const userData = await userRes.json();
+          setUserCurrency(userData.currency || 'EUR');
+        }
+      } catch (error: any) {
+        console.error('Erreur récupération commandes:', error);
+        toast.error(error.message || 'Impossible de charger les commandes');
+      } finally {
+        setIsLoading(false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [router, auth]);
+
+  const filteredOrders = orders.filter(
+    (order) =>
+      order.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      order.items.some((item) => item.name.toLowerCase().includes(searchQuery.toLowerCase())),
   );
+
+  const formatTotal = (total: number, currency: string) => {
+    switch (currency) {
+      case 'XOF':
+        return `${total.toFixed(0)} XOF`;
+      case 'EUR':
+        return `${total.toFixed(2)} €`;
+      case 'USD':
+        return `${total.toFixed(2)} $`;
+      default:
+        return `${total.toFixed(2)} €`;
+    }
+  };
+
+  if (isLoading) {
+    return <div className="p-6">Chargement...</div>;
+  }
 
   return (
     <div className="p-6">
@@ -79,9 +142,7 @@ export default function OrdersPage() {
               filteredOrders.map((order) => (
                 <TableRow key={order.id}>
                   <TableCell className="font-medium">{order.id}</TableCell>
-                  <TableCell>
-                    {new Date(order.date).toLocaleDateString()}
-                  </TableCell>
+                  <TableCell>{new Date(order.date).toLocaleDateString()}</TableCell>
                   <TableCell>
                     <ul className="space-y-1">
                       {order.items.map((item, index) => (
@@ -91,14 +152,14 @@ export default function OrdersPage() {
                       ))}
                     </ul>
                   </TableCell>
-                  <TableCell>{order.total.toFixed(2)}€</TableCell>
+                  <TableCell>{formatTotal(order.total, userCurrency)}</TableCell>
                   <TableCell>
                     <Badge
                       variant="outline"
                       className={
-                        order.status === "Livré"
-                          ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
-                          : "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400"
+                        order.status === 'Livré'
+                          ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
+                          : 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-400'
                       }
                     >
                       {order.status}

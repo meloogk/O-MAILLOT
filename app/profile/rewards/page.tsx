@@ -1,110 +1,121 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Copy, Gift, Trophy, Star, Users, Calendar } from "lucide-react";
-import { toast } from "sonner";
-import RewardsOverview from "@/components/rewards/RewardsOverview";
-import BadgeCard from "@/components/rewards/BadgeCard";
-import AchievementCard from "@/components/rewards/AchievementCard";
-import { UserRewards, Badge as BadgeType, Achievement } from "@/lib/types";
-import { REWARD_LEVELS, ACHIEVEMENTS_TEMPLATES } from "@/lib/constants/rewards";
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { getAuth, onAuthStateChanged } from 'firebase/auth';
+import { toast } from 'sonner';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Copy, Trophy, Star, Users } from 'lucide-react';
+import RewardsOverview from '@/components/rewards/RewardsOverview';
+import BadgeCard from '@/components/rewards/BadgeCard';
+import AchievementCard from '@/components/rewards/AchievementCard';
 
-// Données de démonstration
-const mockUserRewards: UserRewards = {
-  points: 2450,
-  level: 3,
-  totalSpent: 890.50,
-  totalOrders: 12,
-  badges: [
-    {
-      id: "1",
-      name: "Premier Achat",
-      description: "Votre première commande",
-      icon: "ShoppingBag",
-      color: "#10B981",
-      unlockedAt: new Date("2024-01-15"),
-      rarity: "COMMON"
-    },
-    {
-      id: "2", 
-      name: "Fidèle Client",
-      description: "10 commandes effectuées",
-      icon: "Heart",
-      color: "#3B82F6",
-      unlockedAt: new Date("2024-02-20"),
-      rarity: "RARE"
-    },
-    {
-      id: "3",
-      name: "Critique Expert",
-      description: "20 avis produits",
-      icon: "Star",
-      color: "#F59E0B",
-      unlockedAt: new Date("2024-03-10"),
-      rarity: "EPIC"
-    }
-  ],
-  streaks: {
-    currentLoginStreak: 7,
-    longestLoginStreak: 15,
-    lastLoginDate: new Date()
-  },
-  achievements: [
-    {
-      id: "1",
-      name: "Gros Dépensier",
-      description: "Dépenser plus de 500€",
-      icon: "CreditCard",
-      progress: 890,
-      target: 500,
-      completed: true,
-      completedAt: new Date("2024-02-15"),
-      reward: { points: 1000 }
-    },
-    {
-      id: "2",
-      name: "Collectionneur",
-      description: "Acheter 50 maillots différents",
-      icon: "Trophy",
-      progress: 32,
-      target: 50,
-      completed: false,
-      reward: { points: 2000 }
-    },
-    {
-      id: "3",
-      name: "Parrain",
-      description: "Parrainer 5 amis",
-      icon: "Users",
-      progress: 2,
-      target: 5,
-      completed: false,
-      reward: { points: 750 }
-    }
-  ],
-  referrals: {
-    code: "OMAILLOT2024",
-    referredUsers: ["user1", "user2"],
-    totalEarned: 400
-  }
-};
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ;
 
 export default function RewardsPage() {
-  const [referralCode] = useState(mockUserRewards.referrals.code);
-  const currentLevel = REWARD_LEVELS.find(l => l.level === mockUserRewards.level) || REWARD_LEVELS[0];
+  const [userRewards, setUserRewards] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const router = useRouter();
+  const auth = getAuth();
 
-  const copyReferralCode = () => {
-    navigator.clipboard.writeText(referralCode);
-    toast.success("Code de parrainage copié !");
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!firebaseUser) {
+        toast.error('Vous devez être connecté');
+        router.push('/auth/login');
+        return;
+      }
+
+      try {
+        const idToken = await firebaseUser.getIdToken();
+        console.log('Appel à /api/recompenses:', idToken.substring(0, 10) + '...');
+        const rewardsRes = await fetch(`${BACKEND_URL}/api/recompenses`, {
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+        });
+
+        if (!rewardsRes.ok) {
+          const errorData = await rewardsRes.json();
+          throw new Error(errorData.message || 'Échec de la récupération des récompenses');
+        }
+
+        const rewardsData = await rewardsRes.json();
+        console.log('Récompenses reçues:', rewardsData);
+        setUserRewards(rewardsData);
+      } catch (error) {
+        console.error('Erreur récupération récompenses:', error);
+        toast.error(error.message || 'Impossible de charger les récompenses');
+      } finally {
+        setIsLoading(false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [router, auth]);
+
+  if (isLoading) {
+    return <div className="p-6">Chargement...</div>;
+  }
+
+  if (!userRewards) {
+    return <div className="p-6 text-center">Aucune donnée de récompenses disponible</div>;
+  }
+
+  const copyReferralCode = async () => {
+    try {
+      await navigator.clipboard.writeText(userRewards.referrals.code);
+      toast.success('Code de parrainage copié !');
+    } catch (error) {
+      console.error('Erreur copie code:', error);
+      toast.error('Erreur lors de la copie du code');
+    }
   };
 
-  const handleClaimAchievement = (achievementId: string) => {
-    toast.success("Récompense réclamée !");
+  const handleClaimAchievement = async (defiId) => {
+    try {
+      const firebaseUser = auth.currentUser;
+      if (!firebaseUser) {
+        toast.error('Vous devez être connecté');
+        router.push('/auth/login');
+        return;
+      }
+
+      const idToken = await firebaseUser.getIdToken();
+      const res = await fetch(`${BACKEND_URL}/api/defis/claim`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ defiId }),
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json();
+        throw new Error(errorData.message || 'Erreur lors de la réclamation');
+      }
+
+      const { pointsAjoutés } = await res.json();
+      toast.success(`Récompense réclamée ! ${pointsAjoutés} points ajoutés`);
+      // Rafraîchir les données
+      const rewardsRes = await fetch(`${BACKEND_URL}/api/recompenses`, {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!rewardsRes.ok) {
+        const errorData = await rewardsRes.json();
+        throw new Error(errorData.message || 'Échec du rafraîchissement des récompenses');
+      }
+      const rewardsData = await rewardsRes.json();
+      setUserRewards(rewardsData);
+    } catch (error) {
+      console.error('Erreur réclamation récompense:', error);
+      toast.error(error.message || 'Erreur lors de la réclamation');
+    }
   };
 
   return (
@@ -116,7 +127,7 @@ export default function RewardsPage() {
         </p>
       </div>
 
-      <RewardsOverview rewards={mockUserRewards} level={currentLevel} />
+      <RewardsOverview rewards={userRewards} level={userRewards.niveauInfo} />
 
       <Tabs defaultValue="achievements" className="space-y-6">
         <TabsList className="grid grid-cols-4 w-full max-w-2xl">
@@ -136,11 +147,11 @@ export default function RewardsPage() {
             </CardHeader>
             <CardContent>
               <div className="grid gap-4">
-                {mockUserRewards.achievements.map((achievement) => (
+                {userRewards.achievements.map((achievement) => (
                   <AchievementCard
                     key={achievement.id}
                     achievement={achievement}
-                    onClaim={handleClaimAchievement}
+                    onClaim={() => handleClaimAchievement(achievement.id)}
                   />
                 ))}
               </div>
@@ -153,12 +164,12 @@ export default function RewardsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Star className="h-5 w-5 text-purple-500" />
-                Collection de badges ({mockUserRewards.badges.length})
+                Collection de badges ({userRewards.badges.length})
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                {mockUserRewards.badges.map((badge) => (
+                {userRewards.badges.map((badge) => (
                   <BadgeCard key={badge.id} badge={badge} />
                 ))}
               </div>
@@ -176,44 +187,57 @@ export default function RewardsPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {REWARD_LEVELS.map((level) => (
+                {userRewards.niveauInfo.tousLesNiveaux.map((level) => (
                   <div
-                    key={level.level}
+                    key={level.nom}
                     className={`p-4 rounded-lg border-2 ${
-                      level.level === currentLevel.level
+                      level.nom === userRewards.level
                         ? 'border-orange-500 bg-orange-50 dark:bg-orange-900/20'
-                        : level.level < currentLevel.level
+                        : level.pointsRequis <= userRewards.points
                         ? 'border-green-500 bg-green-50 dark:bg-green-900/20'
                         : 'border-gray-200 dark:border-gray-700'
                     }`}
                   >
                     <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <h3 className="font-semibold text-lg" style={{ color: level.color }}>
-                          Niveau {level.level}: {level.name}
-                        </h3>
-                        <p className="text-sm text-gray-600 dark:text-gray-400">
-                          {level.minPoints} points requis
-                        </p>
+                      <div className="flex items-center gap-2">
+                        {userRewards.badges.find(b => b.name === level.nom) && (
+                          <img
+                            src={userRewards.badges.find(b => b.name === level.nom).image}
+                            alt={level.nom}
+                            className="w-12 h-12 object-cover rounded"
+                          />
+                        )}
+                        <div>
+                          <h3 className="font-semibold text-lg">Niveau {level.nom}</h3>
+                          <p className="text-sm text-gray-600 dark:text-gray-400">
+                            {level.pointsRequis} points requis
+                          </p>
+                        </div>
                       </div>
-                      {level.level === currentLevel.level && (
+                      {level.nom === userRewards.level && (
                         <Badge className="bg-orange-500">Actuel</Badge>
                       )}
-                      {level.level < currentLevel.level && (
+                      {level.pointsRequis <= userRewards.points && level.nom !== userRewards.level && (
                         <Badge className="bg-green-500">Débloqué</Badge>
                       )}
                     </div>
                     <div className="space-y-1">
-                      {level.benefits.map((benefit, index) => (
-                        <div key={index} className="text-sm flex items-center gap-2">
-                          <span className="text-green-500">✓</span>
-                          {benefit}
-                        </div>
-                      ))}
-                      {level.discount > 0 && (
+                      {level.recompenses.reduction > 0 && (
                         <div className="text-sm flex items-center gap-2">
                           <span className="text-green-500">✓</span>
-                          {level.discount}% de réduction permanente
+                          {level.recompenses.reduction}% de réduction permanente
+                        </div>
+                      )}
+                      {level.recompenses.livraisonsGratuites > 0 && (
+                        <div className="text-sm flex items-center gap-2">
+                          <span className="text-green-500">✓</span>
+                          {level.recompenses.livraisonsGratuites} livraisons gratuites
+                        </div>
+                      )}
+                      {level.recompenses.articlesOfferts > 0 && (
+                        <div className="text-sm flex items-center gap-2">
+                          <span className="text-green-500">✓</span>
+                          {level.recompenses.articlesOfferts} articles offerts
                         </div>
                       )}
                     </div>
@@ -232,49 +256,30 @@ export default function RewardsPage() {
                 Programme de parrainage
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg">
-                <h3 className="font-semibold mb-2">Comment ça marche ?</h3>
-                <ul className="text-sm space-y-1">
-                  <li>• Partagez votre code avec vos amis</li>
-                  <li>• Ils obtiennent 10% de réduction sur leur première commande</li>
-                  <li>• Vous gagnez 200 points par parrainage réussi</li>
-                </ul>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-2">
-                  Votre code de parrainage
-                </label>
-                <div className="flex gap-2">
-                  <Input value={referralCode} readOnly className="font-mono" />
+            <CardContent>
+              <div className="space-y-4">
+                <p className="text-gray-600 dark:text-gray-400">
+                  Invitez vos amis et gagnez 75 points par parrainage réussi !
+                </p>
+                <div className="flex gap-2 items-center">
+                  <Input
+                    value={userRewards.referrals.code}
+                    readOnly
+                    className="w-full max-w-xs"
+                  />
                   <Button onClick={copyReferralCode} variant="outline">
-                    <Copy className="h-4 w-4" />
+                    <Copy className="h-4 w-4 mr-2" />
+                    Copier
                   </Button>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Card>
-                  <CardContent className="p-4 text-center">
-                    <div className="text-2xl font-bold text-blue-600 mb-1">
-                      {mockUserRewards.referrals.referredUsers.length}
-                    </div>
-                    <div className="text-sm text-gray-600 dark:text-gray-400">
-                      Amis parrainés
-                    </div>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardContent className="p-4 text-center">
-                    <div className="text-2xl font-bold text-green-600 mb-1">
-                      {mockUserRewards.referrals.totalEarned}
-                    </div>
-                    <div className="text-sm text-gray-600 dark:text-gray-400">
-                      Points gagnés
-                    </div>
-                  </CardContent>
-                </Card>
+                <div>
+                  <p className="text-sm font-medium">
+                    Amis parrainés : {userRewards.referrals.referredUsers.length}
+                  </p>
+                  <p className="text-sm font-medium">
+                    Points gagnés : {userRewards.referrals.totalEarned}
+                  </p>
+                </div>
               </div>
             </CardContent>
           </Card>

@@ -1,25 +1,15 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-import Link from "next/link";
-import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { z } from "zod";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { toast } from "sonner";
-import { Eye, EyeOff, ShoppingBag, Phone } from "lucide-react";
-
-import { initializeApp } from "firebase/app";
-import {
-  getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
-  RecaptchaVerifier,
-  signInWithPhoneNumber,
-} from "firebase/auth";
-
-import { Button } from "@/components/ui/button";
+import { useState } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { useRouter } from 'next/navigation';
+import { z } from 'zod';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { toast } from 'sonner';
+import { Eye, EyeOff, ShoppingBag, Phone } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import {
   Form,
   FormControl,
@@ -27,30 +17,25 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
-
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-
-// Config Firebase (remplace par tes variables d'env)
-const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_APIKEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTHDOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECTID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGEBUCKET,
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGINGSENDERID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APPID,
-};
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const googleProvider = new GoogleAuthProvider();
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  auth,
+  googleProvider,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithPhoneNumber,
+  RecaptchaVerifier,
+  handleFirebaseError,
+} from '@/lib/firebase';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL;
 
 const loginSchema = z.object({
-  email: z.string().email("Adresse email invalide"),
-  motDePasse: z.string().min(6, "Le mot de passe doit contenir au moins 6 caractères"),
+  email: z.string().email('Adresse email invalide'),
+  motDePasse: z.string().min(8, 'Le mot de passe doit contenir au moins 8 caractères'),
   rememberMe: z.boolean().default(false),
 });
 
@@ -59,11 +44,9 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-
-  // Pour connexion par téléphone
-  const [phone, setPhone] = useState("");
-  const [verificationCode, setVerificationCode] = useState("");
-  const [confirmationResult, setConfirmationResult] = useState<any>(null);
+  const [phone, setPhone] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
+  const [confirmationResult, setConfirmationResult] = useState(null);
   const [showPhoneModal, setShowPhoneModal] = useState(false);
 
   const router = useRouter();
@@ -71,137 +54,141 @@ export default function LoginPage() {
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: "",
-      motDePasse: "",
+      email: '',
+      motDePasse: '',
       rememberMe: false,
     },
   });
 
-  // Connexion classique (email + mot de passe) avec récupération et stockage du token
   const onSubmit = async (data: LoginFormValues) => {
     setIsLoading(true);
     try {
-      const res = await fetch(`${BACKEND_URL}/api/connexion`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: data.email,
-          motDePasse: data.motDePasse,
-          rememberMe: data.rememberMe,
-        }),
+      const userCredential = await signInWithEmailAndPassword(auth, data.email, data.motDePasse);
+      const idToken = await userCredential.user.getIdToken();
+      console.log('ID Token obtenu:', idToken);
+
+      const res = await fetch(`${BACKEND_URL}/api/login/email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
       });
+
       const result = await res.json();
+      console.log('Réponse /api/login:', result);
 
       if (res.ok) {
-        const { token } = result;  // Assure-toi que ton backend renvoie { data: { token, ... } }
+        const { token, utilisateur } = result;
 
-        if (token) {
-          // Stocker le token : localStorage si "rememberMe", sinon sessionStorage
+        if (token && utilisateur) {
           if (data.rememberMe) {
-            localStorage.setItem("token", token);
+            localStorage.setItem('token', token);
           } else {
-            sessionStorage.setItem("token", token);
+            sessionStorage.setItem('token', token);
           }
 
-          toast.success("Connexion réussie");
-          router.push("/profile"); // Ou dashboard selon ta logique
+          toast.success('Connexion réussie');
+          router.push(utilisateur.rôle === 'admin' ? '/admin/dashboard' : '/profile');
         } else {
-          toast.error("Token manquant dans la réponse");
+          throw new Error('Token ou données utilisateur manquants');
         }
       } else {
-        toast.error(result.message || "Email ou mot de passe incorrect");
+        throw new Error(result.message || 'Email ou mot de passe incorrect');
       }
     } catch (error) {
-      console.error("Erreur lors de la connexion classique:", error);
-      toast.error("Erreur serveur, veuillez réessayer");
+      const message = handleFirebaseError(error) || error.message;
+      console.error('Erreur lors de la connexion:', error);
+      toast.error(message);
     } finally {
       setIsLoading(false);
     }
   };
 
-
-  // Connexion Google via Firebase + backend
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
     try {
       const result = await signInWithPopup(auth, googleProvider);
       const idToken = await result.user.getIdToken();
+      console.log('ID Token obtenu:', idToken);
 
-      const res = await fetch(`${BACKEND_URL}/api/auth_google`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      const res = await fetch(`${BACKEND_URL}/api/login/google`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ idToken }),
       });
 
       const data = await res.json();
 
       if (res.ok) {
-        toast.success("Connexion Google réussie");
-        router.push("/");
+        const { token, utilisateur } = data;
+        localStorage.setItem('token', token);
+        toast.success(data.message || 'Connexion Google réussie');
+        router.push(utilisateur.rôle === 'admin' ? '/admin/dashboard' : '/profile');
       } else {
-        toast.error(data.message || "Erreur lors de la connexion Google");
+        throw new Error(data.message || 'Erreur lors de la connexion Google');
       }
     } catch (error) {
-      console.error(error);
-      toast.error("Erreur lors de la connexion Google");
+      const message = handleFirebaseError(error) || error.message;
+      console.error('Erreur lors de la connexion Google:', error);
+      toast.error(message);
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Envoi du SMS pour téléphone (reCAPTCHA invisible)
   const sendVerificationCode = async () => {
     if (!phone) {
-      toast.error("Veuillez entrer un numéro de téléphone");
+      toast.error('Veuillez entrer un numéro de téléphone');
       return;
     }
     try {
-      // Le premier argument est auth, le deuxième l'id conteneur (string), puis options
-      const appVerifier = new RecaptchaVerifier(
-        auth,
-        "recaptcha-container",
-        { size: "invisible" }
-      );
+      const appVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
+        size: 'invisible',
+      });
       const result = await signInWithPhoneNumber(auth, phone, appVerifier);
       setConfirmationResult(result);
-      toast.success("Code envoyé par SMS");
+      setShowPhoneModal(true);
+      toast.success('Code envoyé par SMS');
     } catch (error) {
-      console.error(error);
-      toast.error("Erreur lors de l'envoi du code");
+      const message = handleFirebaseError(error) || error.message;
+      console.error('Erreur lors de l’envoi du code:', error);
+      toast.error(message);
     }
   };
 
-  // Vérification du code reçu + appel backend
   const verifyCodeAndSignIn = async () => {
     if (!verificationCode) {
-      toast.error("Veuillez entrer le code reçu par SMS");
+      toast.error('Veuillez entrer le code reçu par SMS');
       return;
     }
     if (!confirmationResult) {
-      toast.error("Vous devez d'abord envoyer le code");
+      toast.error('Vous devez d’abord envoyer le code');
       return;
     }
     try {
       const result = await confirmationResult.confirm(verificationCode);
       const idToken = await result.user.getIdToken();
+      console.log('ID Token obtenu:', idToken);
 
-      const res = await fetch(`${BACKEND_URL}/api/auth_phone`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      const res = await fetch(`${BACKEND_URL}/api/login/phone`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ idToken }),
       });
 
       const data = await res.json();
 
       if (res.ok) {
-        toast.success("Connexion par téléphone réussie");
-        router.push("/");
+        const { token, utilisateur } = data;
+        localStorage.setItem('token', token);
+        toast.success(data.message || 'Connexion par téléphone réussie');
+        router.push(utilisateur.rôle === 'admin' ? '/admin/dashboard' : '/profile');
       } else {
-        toast.error(data.message || "Erreur lors de la connexion");
+        throw new Error(data.message || 'Erreur lors de la connexion par téléphone');
       }
     } catch (error) {
-      console.error(error);
-      toast.error("Code invalide ou erreur");
+      const message = handleFirebaseError(error) || error.message;
+      console.error('Erreur lors de la vérification du code:', error);
+      toast.error(message);
     }
   };
 
@@ -213,12 +200,11 @@ export default function LoginPage() {
             <ShoppingBag className="h-8 w-8" />
           </div>
         </div>
-
         <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
           Connexion à votre compte
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
-          Ou{" "}
+          Ou{' '}
           <Link
             href="/auth/register"
             className="font-medium text-green-500 hover:text-green-600 dark:text-green-400 dark:hover:text-green-300"
@@ -250,7 +236,6 @@ export default function LoginPage() {
                   </FormItem>
                 )}
               />
-
               <FormField
                 control={form.control}
                 name="motDePasse"
@@ -260,7 +245,7 @@ export default function LoginPage() {
                     <FormControl>
                       <div className="relative">
                         <Input
-                          type={showPassword ? "text" : "password"}
+                          type={showPassword ? 'text' : 'password'}
                           placeholder="••••••••"
                           {...field}
                           disabled={isLoading}
@@ -284,7 +269,6 @@ export default function LoginPage() {
                   </FormItem>
                 )}
               />
-
               <div className="flex items-center justify-between">
                 <FormField
                   control={form.control}
@@ -304,7 +288,6 @@ export default function LoginPage() {
                     </FormItem>
                   )}
                 />
-
                 <Link
                   href="/auth/forgot-password"
                   className="text-sm font-medium text-green-500 hover:text-green-600 dark:text-green-400 dark:hover:text-green-300"
@@ -312,18 +295,16 @@ export default function LoginPage() {
                   Mot de passe oublié ?
                 </Link>
               </div>
-
               <Button
                 type="submit"
                 className="w-full bg-green-500 hover:bg-green-600 text-white"
                 disabled={isLoading}
               >
-                {isLoading ? "Connexion en cours..." : "Se connecter"}
+                {isLoading ? 'Connexion en cours...' : 'Se connecter'}
               </Button>
             </form>
           </Form>
 
-          {/* --- Options de connexion tierces --- */}
           <div className="mt-6">
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
@@ -336,7 +317,7 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="mt-6 grid grid-cols-3 gap-3">
+            <div className="mt-6 grid grid-cols-2 gap-3">
               <Button
                 variant="outline"
                 onClick={handleGoogleSignIn}
@@ -351,22 +332,18 @@ export default function LoginPage() {
                 />
                 Google
               </Button>
-
-              {/* Si Facebook ou autre méthode tu peux ajouter ici */}
-
               <Button
                 variant="outline"
                 onClick={() => setShowPhoneModal(true)}
                 className="flex items-center gap-2 justify-center"
                 disabled={isLoading}
               >
-                <Phone className="w-10 h-10" />
+                <Phone className="w-5 h-5" />
                 Téléphone
               </Button>
             </div>
           </div>
 
-          {/* Modal pour connexion téléphone */}
           <Dialog open={showPhoneModal} onOpenChange={setShowPhoneModal}>
             <DialogContent>
               <DialogHeader>
@@ -391,8 +368,8 @@ export default function LoginPage() {
                 <Button onClick={verifyCodeAndSignIn} disabled={isLoading}>
                   Valider le code
                 </Button>
+                <div id="recaptcha-container" />
               </div>
-              <div id="recaptcha-container" className="mt-4" />
             </DialogContent>
           </Dialog>
         </div>

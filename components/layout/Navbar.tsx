@@ -1,15 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { ShoppingCart, Menu, X, User } from "lucide-react";
+import { ShoppingCart, Menu, X } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useAuth } from "@/lib/store/auth";
-import { useCart } from "@/lib/store/cart";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,15 +21,57 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 export default function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const pathname = usePathname();
-  const { user, isAuthenticated, logout } = useAuth();
-  const { getItemCount } = useCart();
 
-  // Calculer le nombre total d'articles dans le panier
-  const cartItemCount = getItemCount();
-
-  const toggleMenu = () => {
-    setIsMenuOpen(!isMenuOpen);
+  // Définir le type User pour éviter l'erreur TypeScript
+  type User = {
+    nom: string;
+    email: string;
+    photo?: string;
+    rôle?: string;
   };
+
+  const [user, setUser] = useState<User | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  // Panier fictif, adapte selon ta logique
+  const cartItemCount = 3; // à remplacer par ta logique
+
+  // Récupérer user backend au chargement (vérifier token)
+  useEffect(() => {
+    const fetchUser = async () => {
+      const token = localStorage.getItem("token") || sessionStorage.getItem("token");
+      if (!token) {
+        setIsAuthenticated(false);
+        setUser(null);
+        return;
+      }
+      try {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/profil_infos`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) throw new Error("Non authentifié");
+        const data = await res.json();
+        setUser(data);
+        setIsAuthenticated(true);
+      } catch (error) {
+        console.error("Erreur lors de la récupération de l'utilisateur :", error);
+        setIsAuthenticated(false);
+        setUser(null);
+      }
+    };
+    fetchUser();
+  }, []);
+
+  const logout = () => {
+    localStorage.removeItem("token");
+    sessionStorage.removeItem("token");
+    setUser(null);
+    setIsAuthenticated(false);
+    // Optionnel : redirect login
+    window.location.href = "/auth/login";
+  };
+
+  const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
 
   const navLinks = [
     { name: "Accueil", href: "/" },
@@ -48,13 +88,11 @@ export default function Navbar() {
         <div className="flex justify-between h-16">
           <div className="flex items-center">
             <Link href="/" className="flex-shrink-0 flex items-center">
-              <span className="text-green-500 dark:text-green-400 font-bold text-xl">
-                O'MAILLOT
-              </span>
+              <span className="text-green-500 dark:text-green-400 font-bold text-xl">O&#39;MAILLOT</span>
             </Link>
           </div>
 
-          {/* Navigation - Desktop */}
+          {/* Desktop Nav Links */}
           <div className="hidden md:flex md:items-center md:space-x-4">
             {navLinks.map((link) => (
               <Link
@@ -72,10 +110,10 @@ export default function Navbar() {
             ))}
           </div>
 
-          {/* Actions - Desktop */}
+          {/* Desktop Actions */}
           <div className="hidden md:flex md:items-center md:space-x-2">
             <ThemeToggle />
-            
+
             <Link href="/cart">
               <Button variant="ghost" size="icon" className="relative">
                 <ShoppingCart className="h-5 w-5" />
@@ -86,14 +124,14 @@ export default function Navbar() {
                 )}
               </Button>
             </Link>
-            
+
             {isAuthenticated ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="relative h-8 w-8 rounded-full">
                     <Avatar className="h-8 w-8">
-                      <AvatarImage src="/avatars/01.png" alt={user?.name} />
-                      <AvatarFallback>{user?.name?.charAt(0)}</AvatarFallback>
+                      <AvatarImage src={user?.photo || "/avatars/01.png"} alt={user?.nom || "Utilisateur"} />
+                      <AvatarFallback>{(user?.nom || "U").charAt(0)}</AvatarFallback>
                     </Avatar>
                     <span className="absolute -bottom-1 -right-1 h-3 w-3 rounded-full border-2 border-white bg-green-500" />
                   </Button>
@@ -101,10 +139,8 @@ export default function Navbar() {
                 <DropdownMenuContent className="w-56" align="end" forceMount>
                   <DropdownMenuLabel className="font-normal">
                     <div className="flex flex-col space-y-1">
-                      <p className="text-sm font-medium leading-none">{user?.name}</p>
-                      <p className="text-xs leading-none text-muted-foreground">
-                        {user?.email}
-                      </p>
+                      <p className="text-sm font-medium leading-none">{user?.nom}</p>
+                      <p className="text-xs leading-none text-muted-foreground">{user?.email}</p>
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
@@ -120,7 +156,7 @@ export default function Navbar() {
                   <DropdownMenuItem>
                     <Link href="/profile/rewards">Mes Récompenses</Link>
                   </DropdownMenuItem>
-                  {user?.role === 'ADMIN' && (
+                  {user?.rôle === "admin" && (
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem>
@@ -129,17 +165,12 @@ export default function Navbar() {
                     </>
                   )}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={logout}>
-                    Se déconnecter
-                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={logout}>Se déconnecter</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
               <Link href="/auth/login">
-                <Button 
-                  variant="default"
-                  className="bg-green-500 hover:bg-green-600 text-white"
-                >
+                <Button variant="default" className="bg-green-500 hover:bg-green-600 text-white">
                   Connexion
                 </Button>
               </Link>
@@ -149,7 +180,7 @@ export default function Navbar() {
           {/* Mobile menu button */}
           <div className="flex md:hidden items-center">
             <ThemeToggle />
-            
+
             <Link href="/cart" className="mx-2">
               <Button variant="ghost" size="icon" className="relative">
                 <ShoppingCart className="h-5 w-5" />
@@ -160,19 +191,9 @@ export default function Navbar() {
                 )}
               </Button>
             </Link>
-            
-            <Button
-              onClick={toggleMenu}
-              variant="ghost"
-              size="icon"
-              aria-expanded={isMenuOpen}
-              aria-label="Menu principal"
-            >
-              {isMenuOpen ? (
-                <X className="h-5 w-5" />
-              ) : (
-                <Menu className="h-5 w-5" />
-              )}
+
+            <Button onClick={toggleMenu} variant="ghost" size="icon" aria-expanded={isMenuOpen} aria-label="Menu principal">
+              {isMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </Button>
           </div>
         </div>
@@ -197,7 +218,7 @@ export default function Navbar() {
                 {link.name}
               </Link>
             ))}
-            
+
             {isAuthenticated ? (
               <>
                 <Link
@@ -214,7 +235,7 @@ export default function Navbar() {
                 >
                   Mes Récompenses
                 </Link>
-                {user?.role === 'ADMIN' && (
+                {user?.rôle === "admin" && (
                   <Link
                     href="/admin/dashboard"
                     className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:text-green-500 dark:text-gray-300 dark:hover:text-green-400"

@@ -1,5 +1,12 @@
 import Link from "next/link";
-import { Mail, Phone, MapPin, Facebook, Twitter, Instagram } from "lucide-react";
+import { Mail, Phone, MapPin } from "lucide-react";
+import {
+  FaFacebookF,
+  FaXTwitter,
+  FaInstagram,
+  FaTiktok,
+  FaWhatsapp,
+} from "react-icons/fa6";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -11,33 +18,57 @@ export default function Footer() {
           {/* À propos */}
           <div className="space-y-4">
             <h3 className="text-lg font-semibold text-orange-500 dark:text-orange-400">
-              O'MAILLOT
+              O&#39;MAILLOT
             </h3>
             <p className="text-sm text-gray-600 dark:text-gray-400">
               Votre boutique en ligne spécialisée dans la vente de maillots de football authentiques
               et de haute qualité pour tous les fans et supporters.
             </p>
-            <div className="flex space-x-4">
-              <a 
-                href="#" 
+            <div className="flex space-x-4 mt-2">
+              <a
+                href="https://www.facebook.com"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="text-gray-500 hover:text-orange-500 dark:text-gray-400 dark:hover:text-orange-400"
                 aria-label="Facebook"
               >
-                <Facebook size={20} />
+                <FaFacebookF size={20} />
               </a>
-              <a 
-                href="#" 
+              <a
+                href="https://twitter.com"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="text-gray-500 hover:text-orange-500 dark:text-gray-400 dark:hover:text-orange-400"
-                aria-label="Twitter"
+                aria-label="X"
               >
-                <Twitter size={20} />
+                <FaXTwitter size={20} />
               </a>
-              <a 
-                href="#" 
+              <a
+                href="https://www.instagram.com"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="text-gray-500 hover:text-orange-500 dark:text-gray-400 dark:hover:text-orange-400"
                 aria-label="Instagram"
               >
-                <Instagram size={20} />
+                <FaInstagram size={20} />
+              </a>
+              <a
+                href="https://www.tiktok.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-gray-500 hover:text-orange-500 dark:text-gray-400 dark:hover:text-orange-400"
+                aria-label="TikTok"
+              >
+                <FaTiktok size={20} />
+              </a>
+              <a
+                href="https://wa.me/2250575020155"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-gray-500 hover:text-orange-500 dark:text-gray-400 dark:hover:text-orange-400"
+                aria-label="WhatsApp"
+              >
+                <FaWhatsapp size={20} />
               </a>
             </div>
           </div>
@@ -56,7 +87,7 @@ export default function Footer() {
                 { name: "Équipes nationales", href: "/products?category=national" },
               ].map((link) => (
                 <li key={link.href}>
-                  <Link 
+                  <Link
                     href={link.href}
                     className="text-sm text-gray-600 hover:text-orange-500 dark:text-gray-400 dark:hover:text-orange-400"
                   >
@@ -81,7 +112,7 @@ export default function Footer() {
                 { name: "FAQ", href: "/faq" },
               ].map((link) => (
                 <li key={link.href}>
-                  <Link 
+                  <Link
                     href={link.href}
                     className="text-sm text-gray-600 hover:text-orange-500 dark:text-gray-400 dark:hover:text-orange-400"
                   >
@@ -101,19 +132,19 @@ export default function Footer() {
               <li className="flex items-start">
                 <MapPin className="h-5 w-5 text-orange-500 dark:text-orange-400 mr-2 flex-shrink-0" />
                 <span className="text-sm text-gray-600 dark:text-gray-400">
-                  123 Rue du Football, 75000 Paris, France
+                  ABIDJAN, Côte d&#39;Ivoire
                 </span>
               </li>
               <li className="flex items-center">
                 <Phone className="h-5 w-5 text-orange-500 dark:text-orange-400 mr-2 flex-shrink-0" />
                 <span className="text-sm text-gray-600 dark:text-gray-400">
-                  +33 1 23 45 67 89
+                  +225 05 75 02 01 55
                 </span>
               </li>
               <li className="flex items-center">
                 <Mail className="h-5 w-5 text-orange-500 dark:text-orange-400 mr-2 flex-shrink-0" />
                 <span className="text-sm text-gray-600 dark:text-gray-400">
-                  contact@footmaillots.fr
+                  Omaillot@gmail.com
                 </span>
               </li>
             </ul>
@@ -122,7 +153,7 @@ export default function Footer() {
 
         <div className="mt-12 pt-8 border-t border-gray-200 dark:border-gray-800">
           <p className="text-center text-sm text-gray-500 dark:text-gray-400">
-            © {currentYear} O'MAILLOT. Tous droits réservés.
+            © {currentYear} O&#39;MAILLOT. Tous droits réservés.
           </p>
         </div>
       </div>
