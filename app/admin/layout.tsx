@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { jwtDecode } from "jwt-decode";
 import Link from "next/link";
+import { auth } from "@/lib/firebase";
+import { toast } from "sonner";
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -12,18 +13,10 @@ import {
   CreditCard,
   Users,
   Gift,
-  BarChart3,
   Settings,
 } from "lucide-react";
 
-interface JwtPayload {
-  id: string;
- rôle: string;
-  nom?: string;
-  email?: string;
-  // Ajoute d'autres propriétés si besoin
-}
-
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL;
 const menuItems = [
   { title: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
   { title: "Produits", href: "/admin/products", icon: ShoppingBag },
@@ -32,7 +25,6 @@ const menuItems = [
   { title: "Paiements", href: "/admin/payments", icon: CreditCard },
   { title: "Clients", href: "/admin/customers", icon: Users },
   { title: "Cartes Cadeaux", href: "/admin/gift-cards", icon: Gift },
-
   { title: "Paramètres", href: "/admin/settings", icon: Settings },
 ];
 
@@ -40,29 +32,69 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const pathname = usePathname();
   const [authorized, setAuthorized] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem("token") || sessionStorage.getItem("token");
-    if (!token) {
-      router.push("/admin");
-      return;
-    }
-
-    try {
-      const decoded = jwtDecode<JwtPayload>(token);
-      if (decoded.rôle === "admin" || decoded.rôle === "superadmin") {
-        setAuthorized(true);
-      } else {
-        router.push("/login");
+    const unsubscribe = auth.onAuthStateChanged(async (firebaseUser) => {
+      if (!firebaseUser) {
+        console.log("Aucun utilisateur Firebase connecté, redirection vers /auth/login");
+        localStorage.removeItem("token");
+        sessionStorage.removeItem("token");
+        router.push("/auth/login");
+        setIsLoading(false);
+        return;
       }
-    } catch (err) {
-      console.error("Erreur lors du décodage du token :", err);
-      router.push("/login");
-    }
-  }, []);
+
+      try {
+        const idToken = await firebaseUser.getIdToken(true);
+        console.log("ID Token obtenu:", idToken.substring(0, 10) + "...");
+        localStorage.setItem("token", idToken);
+
+        console.log("URL de l'API:", `${BACKEND_URL}/api/infos_utilisateur`);
+        const response = await fetch(`${BACKEND_URL}/api/infos_utilisateur`, {
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+            "Content-Type": "application/json",
+          },
+        });
+
+        console.log("Statut API:", response.status, response.statusText);
+        const data = await response.json();
+        console.log("Réponse API /api/infos_utilisateur:", data);
+
+        if (!response.ok) {
+          throw new Error(`Erreur API: ${response.status} ${response.statusText}`);
+        }
+
+        if (data.rôle === "admin" || data.rôle === "superadmin") {
+          setAuthorized(true);
+        } else {
+          console.log("Rôle non autorisé:", data.rôle);
+          toast.error("Accès non autorisé");
+          localStorage.removeItem("token");
+          sessionStorage.removeItem("token");
+          router.push("/auth/login");
+        }
+      } catch (err) {
+        console.error("Erreur lors de la vérification de l'autorisation:", err);
+        toast.error("Erreur lors de la vérification de l'autorisation");
+        localStorage.removeItem("token");
+        sessionStorage.removeItem("token");
+        router.push("/auth/login");
+      } finally {
+        setIsLoading(false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [router]);
+
+  if (isLoading) {
+    return <div className="p-8 text-center">Chargement de l'espace administrateur...</div>;
+  }
 
   if (!authorized) {
-    return <div className="p-8 text-center">Chargement de l'espace administrateur...</div>;
+    return null; // Redirection gérée dans useEffect
   }
 
   return (

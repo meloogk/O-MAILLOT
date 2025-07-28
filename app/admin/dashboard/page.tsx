@@ -14,6 +14,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Bar } from 'react-chartjs-2';
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
+
+ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL;
 
@@ -27,16 +31,42 @@ const objectifSchema = z.object({
 type ObjectifFormValues = z.infer<typeof objectifSchema>;
 
 interface DashboardStats {
-  totalSales: number;
-  salesGrowth: number;
-  totalOrders: number;
-  ordersGrowth: number;
-  totalCustomers: number;
-  customersGrowth: number;
-  salesByCategory: { _id: string; totalVentes: number }[];
-  topProducts: { nom: string; totalQuantite: number; totalVentes: number }[];
-  salesByPeriod: { _id: string; total: number }[];
-  userLevels: { _id: number; count: number }[];
+  revenus: {
+    XOF: number;
+    EUR: number;
+    USD: number;
+  };
+  commandes: {
+    total: number;
+    parStatut: {
+      enAttente: number;
+      payee: number;
+      expediee: number;
+      livree: number;
+      annulee: number;
+    };
+  };
+  produits: {
+    total: number;
+    ventesParCategorie: { categorie: string; totalVentes: number; revenu: number }[];
+    ventesParEquipe: { equipe: string; totalVentes: number; revenu: number }[];
+    ventesParLigue: { ligue: string; totalVentes: number; revenu: number }[];
+  };
+  utilisateurs: {
+    total: number;
+    nouveaux: number;
+    parrainages: number;
+    pointsParrainageDistribues: number;
+  };
+  defis: {
+    total: number;
+    completions: { nom: string; totalCompletions: number; pointsDistribues: number }[];
+    pointsDistribues: number;
+  };
+  periode: {
+    debut: string;
+    fin: string;
+  };
 }
 
 interface Objectif {
@@ -76,7 +106,7 @@ export default function DashboardPage() {
       }
 
       try {
-        // Récupérer les statistiques
+        console.log('Fetching stats from:', `${BACKEND_URL}/api/admin/dashboard?periode=${periode}`);
         const statsRes = await fetch(`${BACKEND_URL}/api/admin/dashboard?periode=${periode}`, {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -84,12 +114,13 @@ export default function DashboardPage() {
           },
         });
         const statsData = await statsRes.json();
+        console.log('Stats response:', JSON.stringify(statsData, null, 2));
         if (!statsRes.ok) {
           throw new Error(statsData.message || 'Erreur lors de la récupération des statistiques');
         }
         setStats(statsData);
 
-        // Récupérer les objectifs
+        console.log('Fetching objectifs from:', `${BACKEND_URL}/api/admin/objectifs`);
         const objectifsRes = await fetch(`${BACKEND_URL}/api/admin/objectifs`, {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -97,10 +128,11 @@ export default function DashboardPage() {
           },
         });
         const objectifsData = await objectifsRes.json();
+        console.log('Objectifs response:', JSON.stringify(objectifsData, null, 2));
         if (!objectifsRes.ok) {
           throw new Error(objectifsData.message || 'Erreur lors de la récupération des objectifs');
         }
-        setObjectifs(objectifsData.objectifs);
+        setObjectifs(objectifsData.objectifs || []);
       } catch (error) {
         console.error('Erreur récupération données:', error);
         toast.error(error.message || 'Impossible de charger les données');
@@ -137,6 +169,7 @@ export default function DashboardPage() {
       });
 
       const responseData = await res.json();
+      console.log('Objectif creation response:', JSON.stringify(responseData, null, 2));
       if (!res.ok) {
         throw new Error(responseData.message || 'Erreur lors de la création de l’objectif');
       }
@@ -153,55 +186,41 @@ export default function DashboardPage() {
   };
 
   if (isLoading) return <div className="p-6">Chargement...</div>;
-  if (!stats) return <div className="p-6 text-center">Données non disponibles</div>;
-
-  ```chartjs
-  {
-    "type": "bar",
-    "data": {
-      "labels": stats.salesByCategory.map((cat) => cat._id),
-      "datasets": [
-        {
-          "label": "Ventes par catégorie (€)",
-          "data": stats.salesByCategory.map((cat) => cat.totalVentes),
-          "backgroundColor": [
-            "#3b82f6",
-            "#10b981",
-            "#f59e0b",
-            "#ef4444",
-            "#8b5cf6"
-          ],
-          "borderColor": [
-            "#1d4ed8",
-            "#059669",
-            "#d97706",
-            "#dc2626",
-            "#7c3aed"
-          ],
-          "borderWidth": 1
-        }
-      ]
-    },
-    "options": {
-      "responsive": true,
-      "scales": {
-        "y": {
-          "beginAtZero": true,
-          "title": {
-            "display": true,
-            "text": "Ventes (€)"
-          }
-        },
-        "x": {
-          "title": {
-            "display": true,
-            "text": "Catégorie"
-          }
-        }
-      }
-    }
+  if (!stats || !stats.produits || !Array.isArray(stats.produits.ventesParCategorie)) {
+    return <div className="p-6 text-center">Données non disponibles</div>;
   }
-  ```
+
+  const chartData = {
+    labels: stats.produits.ventesParCategorie.map((cat) => cat.categorie),
+    datasets: [
+      {
+        label: 'Ventes par catégorie (€)',
+        data: stats.produits.ventesParCategorie.map((cat) => cat.revenu),
+        backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'],
+        borderColor: ['#1d4ed8', '#059669', '#d97706', '#dc2626', '#7c3aed'],
+        borderWidth: 1,
+      },
+    ],
+  };
+
+  const chartOptions = {
+    responsive: true,
+    scales: {
+      y: {
+        beginAtZero: true,
+        title: {
+          display: true,
+          text: 'Ventes (€)',
+        },
+      },
+      x: {
+        title: {
+          display: true,
+          text: 'Catégorie',
+        },
+      },
+    },
+  };
 
   return (
     <div className="space-y-6 p-6">
@@ -227,7 +246,7 @@ export default function DashboardPage() {
       <StatsCards stats={stats} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <SalesChart data={stats.salesByPeriod} periode={periode} />
+        <SalesChart data={stats.produits.ventesParCategorie} periode={periode} />
 
         <Card>
           <CardHeader>
@@ -343,7 +362,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="h-[300px]">
-              <canvas id="salesByCategoryChart" />
+              <Bar data={chartData} options={chartOptions} />
             </div>
           </CardContent>
         </Card>
@@ -356,14 +375,14 @@ export default function DashboardPage() {
             <CardDescription>Produits les plus vendus</CardDescription>
           </CardHeader>
           <CardContent>
-            {stats.topProducts.map((produit) => (
+            {stats.produits?.topProducts?.map((produit) => (
               <div key={produit.nom} className="flex justify-between text-sm mb-2">
                 <span>{produit.nom}</span>
                 <span>
                   {produit.totalQuantite} unités ({produit.totalVentes.toLocaleString()} €)
                 </span>
               </div>
-            ))}
+            )) || <div>Aucun produit disponible</div>}
           </CardContent>
         </Card>
 
@@ -373,12 +392,12 @@ export default function DashboardPage() {
             <CardDescription>Répartition par niveau de fidélité</CardDescription>
           </CardHeader>
           <CardContent>
-            {stats.userLevels.map((level) => (
+            {stats.utilisateurs?.userLevels?.map((level) => (
               <div key={level._id} className="flex justify-between text-sm mb-2">
                 <span>Niveau {level._id}%</span>
                 <span>{level.count} utilisateurs</span>
               </div>
-            ))}
+            )) || <div>Aucun niveau disponible</div>}
           </CardContent>
         </Card>
       </div>

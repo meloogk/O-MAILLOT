@@ -1,16 +1,16 @@
-"use client";
+'use client';
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
-import { Trophy, Star, Gift, Users } from "lucide-react";
-import { RewardsOverviewProps } from "@/lib/props";
-import { REWARD_LEVELS } from "@/lib/constants/rewards";
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
+import { Trophy, Star, Gift, Users } from 'lucide-react';
+import { RewardsOverviewProps } from '@/lib/props';
 
 export default function RewardsOverview({ rewards, level }: RewardsOverviewProps) {
-  const nextLevel = REWARD_LEVELS.find(l => l.level === level.level + 1);
-  const progressToNext = nextLevel 
-    ? ((rewards.points - level.minPoints) / (nextLevel.minPoints - level.minPoints)) * 100
+  const currentLevel = level.tousLesNiveaux.find(l => l.nom === rewards.level);
+  const nextLevel = level.tousLesNiveaux.find(l => l.pointsRequis > rewards.points);
+  const progressToNext = nextLevel
+    ? ((rewards.points - (currentLevel?.pointsRequis || 0)) / (nextLevel.pointsRequis - (currentLevel?.pointsRequis || 0))) * 100
     : 100;
 
   return (
@@ -24,9 +24,9 @@ export default function RewardsOverview({ rewards, level }: RewardsOverviewProps
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold mb-2">{level.name}</div>
+          <div className="text-2xl font-bold mb-2">{currentLevel?.nom || 'Aucun niveau'}</div>
           <Badge variant="secondary" className="bg-white/20 text-white">
-            Niveau {level.level}
+            {currentLevel?.recompenses.reduction || 0}% Réduction
           </Badge>
           {nextLevel && (
             <div className="mt-4">
@@ -36,7 +36,7 @@ export default function RewardsOverview({ rewards, level }: RewardsOverviewProps
               </div>
               <Progress value={progressToNext} className="h-2" />
               <div className="text-xs mt-1 opacity-90">
-                {nextLevel.minPoints - rewards.points} points pour {nextLevel.name}
+                {nextLevel.pointsRequis - rewards.points} points pour {nextLevel.nom}
               </div>
             </div>
           )}
@@ -76,6 +76,24 @@ export default function RewardsOverview({ rewards, level }: RewardsOverviewProps
           <p className="text-sm text-gray-600 dark:text-gray-400">
             Débloquez plus de badges
           </p>
+          {rewards.badges.length > 0 && (
+            <div className="flex gap-2 flex-wrap mt-2">
+              {rewards.badges.map((badge) => {
+                console.log('Badge image URL (RewardsOverview):', badge.image);
+                return (
+                  <div key={badge.id} className="flex flex-col items-center">
+                    <img
+                      src={badge.image || '/badges/default.png'}
+                      alt={badge.name}
+                      className="w-8 h-8 object-cover rounded"
+                      onError={(e) => console.error('Erreur chargement image badge (RewardsOverview):', badge.name, e)}
+                    />
+                    <p className="text-xs text-gray-600 dark:text-gray-400">{badge.name}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -89,13 +107,13 @@ export default function RewardsOverview({ rewards, level }: RewardsOverviewProps
         </CardHeader>
         <CardContent>
           <div className="text-3xl font-bold text-blue-600 mb-2">
-            {rewards.referrals.referredUsers.length}
+            {rewards.personnesParrainees?.length || 0}
           </div>
           <p className="text-sm text-gray-600 dark:text-gray-400">
             Amis parrainés
           </p>
           <div className="text-xs text-green-600 mt-1">
-            +{rewards.referrals.totalEarned} points gagnés
+            +{rewards.pointsParrainage || 0} points gagnés
           </div>
         </CardContent>
       </Card>

@@ -55,6 +55,7 @@ const registerSchema = z
       ),
     password: z.string().min(8, 'Le mot de passe doit contenir au moins 8 caractères'),
     confirmPassword: z.string(),
+    codeParrainage: z.string().optional(),
     terms: z.boolean().refine((val) => val === true, {
       message: 'Vous devez accepter les conditions générales',
     }),
@@ -86,6 +87,7 @@ export default function RegisterPage() {
       adresse: { rue: '', ville: '', codePostal: '', pays: '' },
       password: '',
       confirmPassword: '',
+      codeParrainage: '',
       terms: false,
     },
   });
@@ -93,7 +95,6 @@ export default function RegisterPage() {
   const onSubmit = async (data: RegisterFormValues) => {
     setIsLoading(true);
     try {
-      // Envoyer les données au backend pour créer l'utilisateur
       console.log('Envoi de la requête d’inscription:', data);
       const res = await fetch(`${BACKEND_URL}/api/register/email`, {
         method: 'POST',
@@ -118,10 +119,27 @@ export default function RegisterPage() {
         throw new Error(result.message || 'Erreur lors de la création du compte');
       }
 
-      // Connecter l'utilisateur pour obtenir un idToken
       const userCredential = await signInWithEmailAndPassword(auth, data.email, data.password);
       const idToken = await userCredential.user.getIdToken();
       console.log('ID Token obtenu:', idToken);
+
+      // Si un code de parrainage est fourni, appeler la route /api/parrainage
+      if (data.codeParrainage) {
+        const parrainageRes = await fetch(`${BACKEND_URL}/api/parrainage`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ codeParrainage: data.codeParrainage }),
+        });
+        const parrainageResult = await parrainageRes.json();
+        console.log('Réponse API parrainage:', parrainageRes.status, parrainageResult);
+
+        if (!parrainageRes.ok) {
+          throw new Error(parrainageResult.message || 'Erreur lors de l’utilisation du code de parrainage');
+        }
+      }
 
       localStorage.setItem('token', idToken);
       toast.success('Inscription réussie !');
@@ -343,6 +361,23 @@ export default function RegisterPage() {
                     <FormLabel>Pays (optionnel)</FormLabel>
                     <FormControl>
                       <Input placeholder="Côte d'Ivoire" {...field} disabled={isLoading} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="codeParrainage"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Code de parrainage (optionnel)</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="Entrez un code de parrainage"
+                        {...field}
+                        disabled={isLoading}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

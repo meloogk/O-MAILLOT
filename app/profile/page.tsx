@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Star, Percent, Users, Copy, LogOut, Trash2 } from 'lucide-react';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL;
@@ -53,8 +54,11 @@ interface UserData {
   adresse?: { rue: string; ville: string; codePostal: string; pays: string };
   photo?: string;
   pointsFidélité: number;
+  pointsParrainage: number;
+  totalEarned: number;
   reductionAppliquée: number;
   codeParrainage: string;
+  personnesParrainees: string[];
 }
 
 export default function ProfilePage() {
@@ -63,6 +67,7 @@ export default function ProfilePage() {
   const [isEditing, setIsEditing] = useState(false);
   const [previewImage, setPreviewImage] = useState<string>('');
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const router = useRouter();
 
   const form = useForm<ProfileFormValues>({
@@ -126,15 +131,18 @@ export default function ProfilePage() {
           adresse: userData.adresse || { rue: '', ville: '', codePostal: '', pays: '' },
           photo: userData.photo || '',
           pointsFidélité: userData.pointsFidélité || 0,
+          pointsParrainage: userData.pointsParrainage || 0,
+          totalEarned: userData.totalEarned || 0,
           reductionAppliquée: userData.reductionAppliquée || 0,
           codeParrainage: userData.codeParrainage || '',
+          personnesParrainees: userData.personnesParrainees || [],
         });
         form.reset({
           nom: userData.nom || '',
           telephone: userData.telephone || '',
           adresse: userData.adresse || { rue: '', ville: '', codePostal: '', pays: '' },
         });
-        setPreviewImage(userData.photo || '');
+        setPreviewImage(userData.photo || '/avatars/01.png');
       } catch (error) {
         console.error('Erreur récupération utilisateur:', error);
         toast.error(error.message || 'Impossible de charger les données utilisateur');
@@ -202,7 +210,7 @@ export default function ProfilePage() {
         ...user!,
         photo: '',
       });
-      setPreviewImage('');
+      setPreviewImage('/avatars/01.png');
       setSelectedImage(null);
       toast.success('Photo de profil supprimée avec succès');
     } catch (error) {
@@ -313,10 +321,13 @@ export default function ProfilePage() {
         adresse: responseData.utilisateur.adresse || { rue: '', ville: '', codePostal: '', pays: '' },
         photo: responseData.utilisateur.photo || '',
         pointsFidélité: responseData.utilisateur.pointsFidélité || user!.pointsFidélité,
+        pointsParrainage: responseData.utilisateur.pointsParrainage || user!.pointsParrainage,
+        totalEarned: responseData.utilisateur.totalEarned || user!.totalEarned,
         reductionAppliquée: responseData.utilisateur.reductionAppliquée || user!.reductionAppliquée,
         codeParrainage: responseData.utilisateur.codeParrainage || user!.codeParrainage,
+        personnesParrainees: responseData.utilisateur.personnesParrainees || user!.personnesParrainees,
       });
-      setPreviewImage(responseData.utilisateur.photo || '');
+      setPreviewImage(responseData.utilisateur.photo || '/avatars/01.png');
       setSelectedImage(null);
       setIsEditing(false);
       toast.success('Profil mis à jour avec succès');
@@ -358,6 +369,50 @@ export default function ProfilePage() {
     }
   };
 
+  const handleDeleteAccount = async () => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      toast.error('Session expirée, veuillez vous reconnecter');
+      router.push('/auth/login');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/supprimer_compte`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const responseData = await res.json();
+      console.log('Réponse /api/supprimer_compte:', responseData);
+
+      if (!res.ok) {
+        throw new Error(responseData.message || 'Erreur lors de la suppression du compte');
+      }
+
+      await signOut(auth);
+      localStorage.removeItem('token');
+      sessionStorage.removeItem('token');
+      toast.success('Compte supprimé avec succès');
+      router.push('/auth/login');
+    } catch (error) {
+      console.error('Erreur suppression compte:', error);
+      toast.error(error.message || 'Erreur lors de la suppression du compte');
+      if (error.message.includes('expirée') || error.message.includes('invalide')) {
+        localStorage.removeItem('token');
+        sessionStorage.removeItem('token');
+        router.push('/auth/login');
+      }
+    } finally {
+      setIsLoading(false);
+      setShowDeleteDialog(false);
+    }
+  };
+
   if (isLoading) return <div className="p-6">Chargement...</div>;
   if (!user) return <div className="p-6 text-center">Utilisateur non connecté</div>;
 
@@ -372,7 +427,7 @@ export default function ProfilePage() {
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               <div className="flex items-center space-x-4">
                 <Avatar className="h-20 w-20">
-                  <AvatarImage src={previewImage || '/avatars/01.png'} alt={user.nom} />
+                  <AvatarImage src={previewImage} alt={user.nom} />
                   <AvatarFallback>{user.nom.charAt(0)}</AvatarFallback>
                 </Avatar>
                 <div>
@@ -511,7 +566,7 @@ export default function ProfilePage() {
                       onClick={() => {
                         setIsEditing(false);
                         setSelectedImage(null);
-                        setPreviewImage(user.photo || '');
+                        setPreviewImage(user.photo || '/avatars/01.png');
                         form.reset({
                           nom: user.nom,
                           telephone: user.telephone || '',
@@ -526,8 +581,18 @@ export default function ProfilePage() {
                 <Button
                   type="button"
                   variant="destructive"
-                  onClick={handleSignOut}
+                  onClick={() => setShowDeleteDialog(true)}
                   className="ml-auto"
+                  disabled={isLoading}
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Supprimer le compte
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={handleSignOut}
+                  className="ml-2"
                 >
                   <LogOut className="h-4 w-4 mr-2" />
                   Déconnexion
@@ -592,9 +657,69 @@ export default function ProfilePage() {
                 </div>
               </div>
             </div>
+            <div className="flex items-center gap-4 p-4 bg-white dark:bg-gray-700 rounded-lg shadow-md transition-transform hover:scale-105">
+              <Users className="h-8 w-8 text-blue-500" />
+              <div>
+                <Label className="text-sm font-medium text-gray-600 dark:text-gray-300">
+                  Points de parrainage
+                </Label>
+                <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                  {user.pointsParrainage} points
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-4 p-4 bg-white dark:bg-gray-700 rounded-lg shadow-md transition-transform hover:scale-105">
+              <Star className="h-8 w-8 text-yellow-500" />
+              <div>
+                <Label className="text-sm font-medium text-gray-600 dark:text-gray-300">
+                  Total des points gagnés
+                </Label>
+                <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                  {user.totalEarned} points
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-4 p-4 bg-white dark:bg-gray-700 rounded-lg shadow-md transition-transform hover:scale-105">
+              <Users className="h-8 w-8 text-blue-500" />
+              <div>
+                <Label className="text-sm font-medium text-gray-600 dark:text-gray-300">
+                  Personnes parrainées
+                </Label>
+                <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                  {user.personnesParrainees.length}
+                </p>
+              </div>
+            </div>
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirmer la suppression du compte</DialogTitle>
+            <DialogDescription>
+              Êtes-vous sûr de vouloir supprimer votre compte ? Cette action est irréversible et supprimera toutes vos données, y compris votre panier, vos commandes, votre historique de paiements et votre photo de profil.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowDeleteDialog(false)}
+              disabled={isLoading}
+            >
+              Annuler
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteAccount}
+              disabled={isLoading}
+            >
+              Supprimer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

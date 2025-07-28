@@ -49,7 +49,7 @@ export default function AboutPage() {
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.2 }}
           >
-            À propos de O'MAILLOT
+            À propos de O&apos;MAILLOT
           </motion.h1>
           <motion.p 
             className="text-xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto"
@@ -100,7 +100,7 @@ export default function AboutPage() {
           >
             <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-6">Notre Histoire</h2>
             <p className="text-lg text-gray-600 dark:text-gray-300">
-              Fondé par des passionnés de sport, O'MAILLOT est né de la volonté de rendre accessibles 
+              Fondé par des passionnés de sport, O&apos;MAILLOT est né de la volonté de rendre accessibles 
               les maillots officiels des plus grandes équipes de football et de NBA. Notre expertise 
               et notre engagement envers la qualité nous permettent de vous offrir une sélection 
               unique de maillots authentiques.
@@ -162,7 +162,7 @@ export default function AboutPage() {
             <div className="bg-green-50 dark:bg-gray-800 p-8 rounded-xl">
               <h3 className="text-2xl font-bold text-green-600 dark:text-green-400 mb-4">Authenticité</h3>
               <p className="text-gray-600 dark:text-gray-300">
-                Nous garantissons l'authenticité de tous nos produits, sans exception.
+                Nous garantissons l&apos;authenticité de tous nos produits, sans exception.
               </p>
             </div>
             <div className="bg-green-50 dark:bg-gray-800 p-8 rounded-xl">
@@ -174,7 +174,7 @@ export default function AboutPage() {
             <div className="bg-green-50 dark:bg-gray-800 p-8 rounded-xl">
               <h3 className="text-2xl font-bold text-green-600 dark:text-green-400 mb-4">Service</h3>
               <p className="text-gray-600 dark:text-gray-300">
-                Notre équipe est dédiée à votre satisfaction et à votre expérience d'achat.
+                Notre équipe est dédiée à votre satisfaction et à votre expérience d&apos;achat.
               </p>
             </div>
           </motion.section>

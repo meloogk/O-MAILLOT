@@ -1,13 +1,16 @@
-"use client";
+'use client';
 
-import { useState, useEffect } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { cn } from "@/lib/utils";
-import { ShoppingCart, Menu, X } from "lucide-react";
-import ThemeToggle from "./ThemeToggle";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { useState } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { usePathname } from 'next/navigation';
+import { cn } from '@/lib/utils';
+import { ShoppingCart, Menu, X } from 'lucide-react';
+import { signOut } from 'firebase/auth';
+import { toast } from 'sonner';
+import ThemeToggle from './ThemeToggle';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,80 +18,62 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+} from '@/components/ui/dropdown-menu';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useUser } from '@/contexts/usercontext';
+import { auth } from '@/lib/firebase'; // Import Firebase auth
 
 export default function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const pathname = usePathname();
-
-  // Définir le type User pour éviter l'erreur TypeScript
-  type User = {
-    nom: string;
-    email: string;
-    photo?: string;
-    rôle?: string;
-  };
-
-  const [user, setUser] = useState<User | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const { user } = useUser();
+  const isAuthenticated = !!user;
 
   // Panier fictif, adapte selon ta logique
-  const cartItemCount = 3; // à remplacer par ta logique
+  const cartItemCount = 3; // À remplacer par ta logique
 
-  // Récupérer user backend au chargement (vérifier token)
-  useEffect(() => {
-    const fetchUser = async () => {
-      const token = localStorage.getItem("token") || sessionStorage.getItem("token");
-      if (!token) {
-        setIsAuthenticated(false);
-        setUser(null);
-        return;
-      }
-      try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/profil_infos`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) throw new Error("Non authentifié");
-        const data = await res.json();
-        setUser(data);
-        setIsAuthenticated(true);
-      } catch (error) {
-        console.error("Erreur lors de la récupération de l'utilisateur :", error);
-        setIsAuthenticated(false);
-        setUser(null);
-      }
-    };
-    fetchUser();
-  }, []);
-
-  const logout = () => {
-    localStorage.removeItem("token");
-    sessionStorage.removeItem("token");
-    setUser(null);
-    setIsAuthenticated(false);
-    // Optionnel : redirect login
-    window.location.href = "/auth/login";
+  const logout = async () => {
+    try {
+      await signOut(auth);
+      localStorage.removeItem('token');
+      sessionStorage.removeItem('token');
+      toast.success('Déconnexion réussie');
+      window.location.href = '/auth/login';
+    } catch (error) {
+      console.error('Erreur lors de la déconnexion:', error);
+      toast.error('Erreur lors de la déconnexion');
+    }
   };
 
   const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
 
   const navLinks = [
-    { name: "Accueil", href: "/" },
-    { name: "Maillots", href: "/products" },
-    { name: "Équipes", href: "/teams" },
-    { name: "Cartes Cadeaux", href: "/gift-cards" },
-    { name: "À propos", href: "/about" },
-    { name: "Contact", href: "/contact" },
+    { name: 'Accueil', href: '/' },
+    { name: 'Maillots', href: '/products' },
+    { name: 'Équipes', href: '/teams' },
+    { name: 'Cartes Cadeaux', href: '/gift-cards' },
+    { name: 'À propos', href: '/about' },
+    { name: 'Contact', href: '/contact' },
   ];
 
   return (
     <nav className="bg-white dark:bg-gray-900 sticky top-0 z-50 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16">
-          <div className="flex items-center">
-            <Link href="/" className="flex-shrink-0 flex items-center">
-              <span className="text-green-500 dark:text-green-400 font-bold text-xl">O&#39;MAILLOT</span>
+        <div className="flex justify-between h-24 items-center">
+          <div className="flex items-center pt-2">
+            <Link href="/" className="flex-shrink-0 flex flex-col items-center">
+              <Image
+                src="/logo.png"
+                alt="O'MAILLOT Logo"
+                width={55}
+                height={55}
+                objectFit="contain"
+                priority
+                className="rounded-full"
+              />
+              <span className="text-green-500 dark:text-green-400 font-bold text-base mt-2">
+                O&apos;MAILLOT
+              </span>
             </Link>
           </div>
 
@@ -99,10 +84,10 @@ export default function Navbar() {
                 key={link.href}
                 href={link.href}
                 className={cn(
-                  "px-3 py-2 rounded-md text-sm font-medium transition-colors",
+                  'px-3 py-2 rounded-md text-sm font-medium transition-colors',
                   pathname === link.href
-                    ? "text-green-500 dark:text-green-400"
-                    : "text-gray-700 hover:text-green-500 dark:text-gray-300 dark:hover:text-green-400"
+                    ? 'text-green-500 dark:text-green-400'
+                    : 'text-gray-700 hover:text-green-500 dark:text-gray-300 dark:hover:text-green-400'
                 )}
               >
                 {link.name}
@@ -130,8 +115,8 @@ export default function Navbar() {
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="relative h-8 w-8 rounded-full">
                     <Avatar className="h-8 w-8">
-                      <AvatarImage src={user?.photo || "/avatars/01.png"} alt={user?.nom || "Utilisateur"} />
-                      <AvatarFallback>{(user?.nom || "U").charAt(0)}</AvatarFallback>
+                      <AvatarImage src={user?.photo || '/avatars/01.png'} alt={user?.nom || 'Utilisateur'} />
+                      <AvatarFallback>{(user?.nom || 'U').charAt(0)}</AvatarFallback>
                     </Avatar>
                     <span className="absolute -bottom-1 -right-1 h-3 w-3 rounded-full border-2 border-white bg-green-500" />
                   </Button>
@@ -156,7 +141,7 @@ export default function Navbar() {
                   <DropdownMenuItem>
                     <Link href="/profile/rewards">Mes Récompenses</Link>
                   </DropdownMenuItem>
-                  {user?.rôle === "admin" && (
+                  {user?.rôle === 'admin' && (
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem>
@@ -208,10 +193,10 @@ export default function Navbar() {
                 key={link.href}
                 href={link.href}
                 className={cn(
-                  "block px-3 py-2 rounded-md text-base font-medium",
+                  'block px-3 py-2 rounded-md text-base font-medium',
                   pathname === link.href
-                    ? "text-green-500 dark:text-green-400"
-                    : "text-gray-700 hover:text-green-500 dark:text-gray-300 dark:hover:text-green-400"
+                    ? 'text-green-500 dark:text-green-400'
+                    : 'text-gray-700 hover:text-green-500 dark:text-gray-300 dark:hover:text-green-400'
                 )}
                 onClick={() => setIsMenuOpen(false)}
               >
@@ -235,7 +220,7 @@ export default function Navbar() {
                 >
                   Mes Récompenses
                 </Link>
-                {user?.rôle === "admin" && (
+                {user?.rôle === 'admin' && (
                   <Link
                     href="/admin/dashboard"
                     className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:text-green-500 dark:text-gray-300 dark:hover:text-green-400"
